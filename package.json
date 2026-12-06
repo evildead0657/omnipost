@@ -1,0 +1,15 @@
+{
+  "name": "omnipost",
+  "version": "1.0.0",
+  "description": "Personal 3D 15-platform cross-posting studio with memory-aware on-phone Voice AI (Termux local + cloud ready)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.mjs",
+    "dev": "node --watch server/index.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

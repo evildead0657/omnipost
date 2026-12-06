@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" style="background:#0b1120;color:#f8fafc">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>OmniPost — 15-App Mobile Social Studio</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/styles.css?v=7" />
+</head>
+<body data-theme="midnight" style="background:#0b1120;color:#f8fafc;margin:0">
+  <div id="app-shell" class="phone-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <img src="/icon.svg" alt="OmniPost" class="brand-logo" />
+        <div>
+          <h1 class="page-title" id="page-title">OmniPost Home</h1>
+          <p class="page-subtitle" id="page-subtitle">15 Apps &middot; Separate Captions &amp; #Tags</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="chip-btn chip-accent" id="topbar-voice-btn">
+          <span>&#127908;</span>
+          <span>Voice AI</span>
+        </button>
+        <button type="button" class="chip-btn" id="topbar-lib-btn">
+          <span>&#9733;</span>
+          <span>Library</span>
+        </button>
+        <button type="button" class="chip-btn" id="topbar-engine-btn">
+          <span>&#9881;</span>
+          <span>Settings</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="view-root" class="view-root">
+      <div class="loading-box" id="boot-status-box">
+        Loading OmniPost...
+      </div>
+    </main>
+
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Phone Navigation">
+      <button type="button" class="mob-btn active" data-tab="home">
+        <span class="mob-ico">&#8962;</span>
+        <small>Home</small>
+      </button>
+      <button type="button" class="mob-btn" data-tab="compose">
+        <span class="mob-ico">&#9998;</span>
+        <small>Create</small>
+      </button>
+      <button type="button" class="mob-btn" data-tab="channels">
+        <span class="mob-ico">&#9783;</span>
+        <small id="mob-apps-label">15 Apps</small>
+      </button>
+      <button type="button" class="mob-btn" data-tab="memories">
+        <span class="mob-ico">&#10022;</span>
+        <small id="mob-mem-label">Memory</small>
+      </button>
+      <button type="button" class="mob-btn" data-tab="schedule">
+        <span class="mob-ico">&#9201;</span>
+        <small>Queue</small>
+      </button>
+    </nav>
+  </div>
+
+  <button type="button" id="voice-fab-btn" class="voice-fab" aria-label="Voice Assistant">
+    <span>&#127908;</span>
+    <span>AI Voice</span>
+  </button>
+
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true"></div>
+
+  <div id="lock-screen" class="lock-backdrop hidden">
+    <form id="lock-form" class="lock-card">
+      <img src="/icon.svg" alt="OmniPost" class="lock-logo" />
+      <h2>OmniPost Locked</h2>
+      <p>Apna personal PIN enter karein</p>
+      <input type="password" id="lock-pin-input" inputmode="numeric" placeholder="Enter PIN" autocomplete="current-password" required />
+      <div id="lock-error" class="error-text"></div>
+      <button type="submit" class="btn btn-primary full-width">Unlock Studio</button>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      function showBootErr(msg) {
+        var box = document.getElementById('view-root');
+        if (box) {
+          box.innerHTML = '<div style="padding:16px;margin:12px 0;border:2px solid #ef4444;border-radius:12px;background:#1e1b2e;color:#fca5a5;font-family:sans-serif"><strong>Error:</strong><pre style="white-space:pre-wrap;font-size:13px;margin:8px 0">' + String(msg).replace(/</g, '&lt;') + '</pre><button onclick="location.reload()" style="padding:10px 14px;border-radius:8px;border:0;background:#6366f1;color:#fff;font-weight:700">Reload</button></div>';
+        }
+      }
+      window.addEventListener('error', function (e) {
+        if (e && e.message && e.message.indexOf('ResizeObserver') === -1) {
+          showBootErr(e.message + ' (' + (e.filename || '') + ':' + (e.lineno || '') + ')');
+        }
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        if (e && e.reason) showBootErr(e.reason.message || String(e.reason));
+      });
+      if ('caches' in window) {
+        caches.keys().then(function (keys) {
+          keys.forEach(function (k) { caches.delete(k); });
+        }).catch(function () {});
+      }
+      if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.unregister().catch(function () {}); });
+        }).catch(function () {});
+      }
+    })();
+  </script>
+  <script type="module" src="/js/main.js?v=7"></script>
+</body>
+</html>
