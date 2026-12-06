@@ -5,24 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1120" />
   <title>OmniPost — 15-App Mobile Social Studio</title>
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/styles.css?v=7" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/styles.css?v=8" />
 </head>
 <body data-theme="midnight" style="background:#0b1120;color:#f8fafc;margin:0">
   <div id="app-shell" class="phone-shell">
     <header class="topbar">
       <div class="topbar-left">
-        <img src="/icon.svg" alt="OmniPost" class="brand-logo" />
+        <img src="icon.svg" alt="OmniPost" class="brand-logo" />
         <div>
           <h1 class="page-title" id="page-title">OmniPost Home</h1>
           <p class="page-subtitle" id="page-subtitle">15 Apps &middot; Separate Captions &amp; #Tags</p>
         </div>
       </div>
       <div class="topbar-actions">
-        <button type="button" class="chip-btn chip-accent" id="topbar-voice-btn">
+        <button type="button" class="chip-btn chip-accent" id="topbar-flow-btn">
+          <span>&#9889;</span>
+          <span>AutoFlow</span>
+        </button>
+        <button type="button" class="chip-btn" id="topbar-voice-btn">
           <span>&#127908;</span>
-          <span>Voice AI</span>
+          <span>Voice</span>
         </button>
         <button type="button" class="chip-btn" id="topbar-lib-btn">
           <span>&#9733;</span>
@@ -45,6 +49,10 @@
       <button type="button" class="mob-btn active" data-tab="home">
         <span class="mob-ico">&#8962;</span>
         <small>Home</small>
+      </button>
+      <button type="button" class="mob-btn" data-tab="autoflow">
+        <span class="mob-ico">&#9889;</span>
+        <small>Flow</small>
       </button>
       <button type="button" class="mob-btn" data-tab="compose">
         <span class="mob-ico">&#9998;</span>
@@ -75,7 +83,7 @@
 
   <div id="lock-screen" class="lock-backdrop hidden">
     <form id="lock-form" class="lock-card">
-      <img src="/icon.svg" alt="OmniPost" class="lock-logo" />
+      <img src="icon.svg" alt="OmniPost" class="lock-logo" />
       <h2>OmniPost Locked</h2>
       <p>Apna personal PIN enter karein</p>
       <input type="password" id="lock-pin-input" inputmode="numeric" placeholder="Enter PIN" autocomplete="current-password" required />
@@ -112,6 +120,6 @@
       }
     })();
   </script>
-  <script type="module" src="/js/main.js?v=7"></script>
+  <script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

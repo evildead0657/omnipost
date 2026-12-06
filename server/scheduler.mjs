@@ -1,4 +1,5 @@
 import { dispatchPostSimultaneously } from './providers/index.mjs';
+import { syncAutoFlowRunForPost } from './autoflow.mjs';
 import { nowIso } from './utils.mjs';
 
 /**
@@ -41,6 +42,7 @@ export class PostScheduler {
       for (const post of duePosts) {
         this.db.updatePost(post.id, { status: 'publishing' });
         const result = await dispatchPostSimultaneously(this.db, this.db.getPost(post.id));
+        syncAutoFlowRunForPost(this.db, result);
         processed.push(result);
       }
     } finally {

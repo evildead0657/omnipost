@@ -72,7 +72,10 @@ export async function renderHomeView(ctx) {
             Topic likhein ya Voice AI use karein — har app ke alag Caption, #Hashtags, Description aur Pin Comment turant ready honge!
           </p>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="home-open-voice-btn">Voice AI</button>
+        <div class="row-wrap" style="gap:6px">
+          <button type="button" class="btn btn-primary btn-sm" id="home-open-autoflow-btn">&#9889; AutoFlow</button>
+          <button type="button" class="btn btn-sm" id="home-open-voice-btn">Voice AI</button>
+        </div>
       </div>
 
       <form id="home-quick-kit-form" class="col-stack">
@@ -245,6 +248,7 @@ export async function renderHomeView(ctx) {
     };
   });
 
+  root.querySelector('#home-open-autoflow-btn').onclick = () => switchTab('autoflow');
   root.querySelector('#home-open-voice-btn').onclick = () => openVoiceAssistantModal(ctx);
 
   root.querySelector('#home-quick-kit-form').onsubmit = async (e) => {

@@ -99,6 +99,9 @@ case "${1:-start-open}" in
   start)
     start_server
     ;;
+  autostart)
+    start_server >/dev/null 2>&1 || true
+    ;;
   open)
     open_ui
     ;;
@@ -124,7 +127,7 @@ case "${1:-start-open}" in
     tail -n 60 "$LOG_FILE" 2>/dev/null || echo "No logs yet."
     ;;
   *)
-    echo "Usage: $0 {start|stop|restart|status|open|start-open|logs}"
+    echo "Usage: $0 {start|autostart|stop|restart|status|open|start-open|logs}"
     exit 1
     ;;
 esac

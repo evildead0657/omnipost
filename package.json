@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server/index.mjs",
     "dev": "node --watch server/index.mjs",
+    "sync-miniapp": "node scripts/sync-miniapp.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {

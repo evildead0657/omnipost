@@ -1,5 +1,68 @@
+const STORAGE_KEY = 'omnipost_api_base';
+
+export function getApiBase() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved && /^https?:\/\//i.test(saved.trim())) {
+      return saved.trim().replace(/\/+$/, '');
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  if (typeof window !== 'undefined' && window.location) {
+    const host = String(window.location.hostname || '').toLowerCase();
+    if (host.endsWith('.antigem.invalid') || window.location.protocol === 'file:') {
+      return 'http://127.0.0.1:7979';
+    }
+  }
+  return '';
+}
+
+export function setApiBase(url = '') {
+  try {
+    const clean = String(url || '').trim().replace(/\/+$/, '');
+    if (!clean) {
+      localStorage.removeItem(STORAGE_KEY);
+    } else if (/^https?:\/\//i.test(clean)) {
+      localStorage.setItem(STORAGE_KEY, clean);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function resolveApiUrl(url = '') {
+  const s = String(url || '');
+  if (!s || /^https?:\/\//i.test(s) || s.startsWith('data:') || s.startsWith('blob:')) {
+    return s;
+  }
+  const base = getApiBase();
+  if (!base) return s;
+  return `${base}${s.startsWith('/') ? '' : '/'}${s}`;
+}
+
+function rewriteAssetUrls(value, base) {
+  if (!base || !value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      rewriteAssetUrls(value[i], base);
+    }
+    return value;
+  }
+  if (typeof value.url === 'string' && value.url.startsWith('/uploads/')) {
+    value.url = `${base}${value.url}`;
+  }
+  for (const k of Object.keys(value)) {
+    if (value[k] && typeof value[k] === 'object') {
+      rewriteAssetUrls(value[k], base);
+    }
+  }
+  return value;
+}
+
 export async function apiRequest(url, options = {}) {
   const opts = {
+    credentials: 'include',
     headers: { ...(options.headers || {}) },
     ...options,
   };
@@ -8,7 +71,7 @@ export async function apiRequest(url, options = {}) {
     opts.body = JSON.stringify(opts.body);
   }
 
-  const resp = await fetch(url, opts);
+  const resp = await fetch(resolveApiUrl(url), opts);
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     const err = new Error(data.error || `Request failed (${resp.status})`);
@@ -16,7 +79,7 @@ export async function apiRequest(url, options = {}) {
     err.data = data;
     throw err;
   }
-  return data;
+  return rewriteAssetUrls(data, getApiBase());
 }
 
 /**
@@ -25,7 +88,8 @@ export async function apiRequest(url, options = {}) {
 export function uploadMediaFile(file, onProgress = null) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/media/upload?filename=${encodeURIComponent(file.name)}`);
+    xhr.open('POST', resolveApiUrl(`/api/media/upload?filename=${encodeURIComponent(file.name)}`));
+    xhr.withCredentials = true;
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
 
@@ -41,7 +105,7 @@ export function uploadMediaFile(file, onProgress = null) {
       try {
         const data = JSON.parse(xhr.responseText || '{}');
         if (xhr.status >= 200 && xhr.status < 300) {
-          resolve(data.media);
+          resolve(rewriteAssetUrls(data.media, getApiBase()));
         } else {
           reject(new Error(data.error || `Upload failed (${xhr.status})`));
         }

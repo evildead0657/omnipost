@@ -163,9 +163,24 @@ export class OmniDatabase {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS autoflow_runs (
+        id TEXT PRIMARY KEY,
+        source_type TEXT NOT NULL DEFAULT 'manual',
+        input_topic TEXT NOT NULL DEFAULT '',
+        input_media_id TEXT NOT NULL DEFAULT '',
+        nodes_json TEXT NOT NULL DEFAULT '[]',
+        post_id TEXT NOT NULL DEFAULT '',
+        scheduled_at TEXT,
+        status TEXT NOT NULL DEFAULT 'running',
+        error_message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_posts_status_sched ON posts(status, scheduled_at);
       CREATE INDEX IF NOT EXISTS idx_post_results_post ON post_results(post_id);
       CREATE INDEX IF NOT EXISTS idx_memories_active ON memories(active, category);
+      CREATE INDEX IF NOT EXISTS idx_autoflow_runs_created ON autoflow_runs(created_at);
     `);
 
     // Safe migration if upgrading an older omnipost.db without delivery_mode or pin window fields
@@ -343,6 +358,8 @@ export class OmniDatabase {
       whatsappPhoneNumberId: raw.whatsappPhoneNumberId || '',
       whatsappRecipients: raw.whatsappRecipients || '',
       whatsappWebhookUrl: raw.whatsappWebhookUrl || '',
+      autoflowTelegramToken: maskSecret(raw.autoflowTelegramToken),
+      hasAutoflowTelegramToken: Boolean(raw.autoflowTelegramToken),
       pinEnabled: Boolean(raw.pinHash),
     };
   }
@@ -366,12 +383,16 @@ export class OmniDatabase {
       'whatsappPhoneNumberId',
       'whatsappRecipients',
       'whatsappWebhookUrl',
+      'autoflowSlots',
+      'autoflowMoneyPrinterUrl',
+      'autoflowContentType',
+      'autoflowTheme',
     ];
 
     for (const field of plainFields) {
       if (typeof patch[field] === 'string') {
         let val = patch[field].trim();
-        if (field === 'publicBaseUrl' || field === 'postizBaseUrl' || field === 'ollamaBaseUrl' || field === 'aiApiBaseUrl') {
+        if (field === 'publicBaseUrl' || field === 'postizBaseUrl' || field === 'ollamaBaseUrl' || field === 'aiApiBaseUrl' || field === 'autoflowMoneyPrinterUrl') {
           val = val.replace(/\/+$/, '');
         }
         this.setSettingRaw(field, val);
@@ -391,6 +412,7 @@ export class OmniDatabase {
       ['postizApiKey', 'clearPostizApiKey'],
       ['webhookSecret', 'clearWebhookSecret'],
       ['whatsappCloudToken', 'clearWhatsappCloudToken'],
+      ['autoflowTelegramToken', 'clearAutoflowTelegramToken'],
     ];
 
     for (const [field, clearFlag] of secretFields) {
@@ -983,6 +1005,163 @@ export class OmniDatabase {
       actions: safeJsonParse(r.actions_json, []),
       createdAt: r.created_at,
     }));
+  }
+
+  // --- n8n-Style AutoFlow Config & Run History ---
+
+  getAutoFlowConfig() {
+    const raw = this.getInternalSettings();
+    const rawSlots = (raw.autoflowSlots || '09:00,19:30')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^\d{2}:\d{2}$/.test(s));
+    const defaultTargets = safeJsonParse(raw.autoflowTargetsJson || '', null);
+    return {
+      enabled: raw.autoflowEnabled !== 'false',
+      slots: rawSlots.length > 0 ? rawSlots : ['09:00', '19:30'],
+      intervalHours: Math.max(1, Number.parseInt(raw.autoflowIntervalHours || '12', 10) || 12),
+      autoGenerateVideo: raw.autoflowAutoVideo === 'true',
+      moneyPrinterUrl: (raw.autoflowMoneyPrinterUrl || 'http://127.0.0.1:8080').replace(/\/+$/, ''),
+      defaultContentType: raw.autoflowContentType || 'carousel',
+      defaultTheme: raw.autoflowTheme || 'Dark Fire',
+      defaultTargets: Array.isArray(defaultTargets) ? defaultTargets : null,
+      telegramTriggerEnabled: raw.autoflowTelegramEnabled === 'true',
+      hasTelegramToken: Boolean(raw.autoflowTelegramToken),
+      telegramTokenMasked: maskSecret(raw.autoflowTelegramToken || ''),
+      telegramOffset: Number.parseInt(raw.autoflowTelegramOffset || '0', 10) || 0,
+    };
+  }
+
+  saveAutoFlowConfig(patch = {}) {
+    if (typeof patch.enabled === 'boolean') {
+      this.setSettingRaw('autoflowEnabled', patch.enabled ? 'true' : 'false');
+    }
+    if (Array.isArray(patch.slots)) {
+      const cleanSlots = patch.slots
+        .map((s) => String(s).trim())
+        .filter((s) => /^\d{2}:\d{2}$/.test(s));
+      if (cleanSlots.length > 0) this.setSettingRaw('autoflowSlots', cleanSlots.join(','));
+    } else if (typeof patch.slots === 'string') {
+      const cleanSlots = patch.slots
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => /^\d{2}:\d{2}$/.test(s));
+      if (cleanSlots.length > 0) this.setSettingRaw('autoflowSlots', cleanSlots.join(','));
+    }
+    if (patch.intervalHours !== undefined) {
+      const hrs = Math.max(1, Number.parseInt(String(patch.intervalHours), 10) || 12);
+      this.setSettingRaw('autoflowIntervalHours', String(hrs));
+    }
+    if (typeof patch.autoGenerateVideo === 'boolean') {
+      this.setSettingRaw('autoflowAutoVideo', patch.autoGenerateVideo ? 'true' : 'false');
+    }
+    if (typeof patch.moneyPrinterUrl === 'string' && patch.moneyPrinterUrl.trim()) {
+      this.setSettingRaw('autoflowMoneyPrinterUrl', patch.moneyPrinterUrl.trim().replace(/\/+$/, ''));
+    }
+    if (typeof patch.defaultContentType === 'string' && patch.defaultContentType.trim()) {
+      this.setSettingRaw('autoflowContentType', patch.defaultContentType.trim());
+    }
+    if (typeof patch.defaultTheme === 'string' && patch.defaultTheme.trim()) {
+      this.setSettingRaw('autoflowTheme', patch.defaultTheme.trim());
+    }
+    if (Array.isArray(patch.defaultTargets)) {
+      this.setSettingRaw('autoflowTargetsJson', JSON.stringify(patch.defaultTargets));
+    }
+    if (typeof patch.telegramTriggerEnabled === 'boolean') {
+      this.setSettingRaw('autoflowTelegramEnabled', patch.telegramTriggerEnabled ? 'true' : 'false');
+    }
+    if (patch.clearTelegramToken === true) {
+      this.setSettingRaw('autoflowTelegramToken', '');
+    } else if (typeof patch.telegramToken === 'string' && patch.telegramToken.trim() && !isMaskedValue(patch.telegramToken)) {
+      this.setSettingRaw('autoflowTelegramToken', patch.telegramToken.trim());
+    }
+    if (patch.telegramOffset !== undefined && Number.isFinite(Number(patch.telegramOffset))) {
+      this.setSettingRaw('autoflowTelegramOffset', String(Number(patch.telegramOffset)));
+    }
+    return this.getAutoFlowConfig();
+  }
+
+  mapAutoFlowRow(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      sourceType: row.source_type,
+      inputTopic: row.input_topic,
+      inputMediaId: row.input_media_id,
+      nodes: safeJsonParse(row.nodes_json, []),
+      postId: row.post_id,
+      scheduledAt: row.scheduled_at || null,
+      status: row.status,
+      errorMessage: row.error_message || '',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  createAutoFlowRun(input = {}) {
+    const id = makeId('flow');
+    const now = nowIso();
+    this.db.prepare(`
+      INSERT INTO autoflow_runs (
+        id, source_type, input_topic, input_media_id, nodes_json,
+        post_id, scheduled_at, status, error_message, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      String(input.sourceType || 'manual'),
+      String(input.inputTopic || ''),
+      String(input.inputMediaId || ''),
+      JSON.stringify(Array.isArray(input.nodes) ? input.nodes : []),
+      String(input.postId || ''),
+      input.scheduledAt || null,
+      String(input.status || 'running'),
+      String(input.errorMessage || ''),
+      now,
+      now
+    );
+    return this.getAutoFlowRun(id);
+  }
+
+  updateAutoFlowRun(id, patch = {}) {
+    const existing = this.getAutoFlowRun(id);
+    if (!existing) return null;
+    const next = {
+      nodes: Array.isArray(patch.nodes) ? patch.nodes : existing.nodes,
+      postId: patch.postId !== undefined ? String(patch.postId) : existing.postId,
+      scheduledAt: patch.scheduledAt !== undefined ? patch.scheduledAt : existing.scheduledAt,
+      status: patch.status !== undefined ? String(patch.status) : existing.status,
+      errorMessage: patch.errorMessage !== undefined ? String(patch.errorMessage) : existing.errorMessage,
+    };
+    this.db.prepare(`
+      UPDATE autoflow_runs
+      SET nodes_json = ?, post_id = ?, scheduled_at = ?, status = ?, error_message = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      JSON.stringify(next.nodes),
+      next.postId,
+      next.scheduledAt,
+      next.status,
+      next.errorMessage,
+      nowIso(),
+      id
+    );
+    return this.getAutoFlowRun(id);
+  }
+
+  getAutoFlowRun(id) {
+    const row = this.db.prepare('SELECT * FROM autoflow_runs WHERE id = ?').get(id);
+    return this.mapAutoFlowRow(row);
+  }
+
+  getAutoFlowRunByPostId(postId) {
+    if (!postId) return null;
+    const row = this.db.prepare('SELECT * FROM autoflow_runs WHERE post_id = ? ORDER BY created_at DESC LIMIT 1').get(postId);
+    return this.mapAutoFlowRow(row);
+  }
+
+  listAutoFlowRuns(limit = 30) {
+    const rows = this.db.prepare('SELECT * FROM autoflow_runs ORDER BY created_at DESC LIMIT ?').all(Number(limit) || 30);
+    return rows.map((r) => this.mapAutoFlowRow(r));
   }
 
   /** Summary metrics & today's queue for the Dashboard Home screen. */

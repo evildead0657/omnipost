@@ -272,7 +272,7 @@ a {
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
   gap: 4px;
   box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.2);
@@ -1454,4 +1454,50 @@ textarea::placeholder {
   align-items: center;
   justify-content: center;
   margin-bottom: 10px;
+}
+
+/* ---------------- n8n-Style AutoFlow Node Pipeline ---------------- */
+
+.flow-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px dashed var(--border-strong);
+}
+
+.flow-node {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.flow-node.flow-ok {
+  border-color: var(--ok);
+}
+
+.flow-node.flow-info {
+  border-color: var(--accent);
+}
+
+.flow-node.flow-err {
+  border-color: var(--danger);
+}
+
+.flow-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.flow-arrow {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1;
 }

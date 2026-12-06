@@ -8,6 +8,12 @@ import { testDirectChannelConnection } from './providers/direct.mjs';
 import { handleMediaUpload } from './media.mjs';
 import { generateFull15PlatformKit, processVoiceCommand } from './voice-ai.mjs';
 import {
+  checkMoneyPrinterHealth,
+  executeAutoFlowPipeline,
+  parseAppFlowyInput,
+  pollTelegramInbox,
+} from './autoflow.mjs';
+import {
   nowIso,
   parseCookies,
   readJsonBody,
@@ -67,9 +73,30 @@ function isAuthenticated(req, db) {
   return verifySessionToken(cookies.omnipost_session, secret);
 }
 
+function isAllowedLocalOrigin(origin = '') {
+  if (!origin) return false;
+  return /^https:\/\/[a-z0-9.-]+\.antigem\.invalid$/i.test(origin)
+    || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
 export function createRequestHandler({ db, config, scheduler }) {
   return async function handleRequest(req, res) {
     const method = (req.method || 'GET').toUpperCase();
+    const origin = String(req.headers.origin || '');
+    if (isAllowedLocalOrigin(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-File-Name');
+      res.setHeader('Vary', 'Origin');
+    }
+
+    if (method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = urlObj.pathname;
     if (process.env.OMNIPOST_REQUEST_LOG === '1' && pathname !== '/api/health') {
@@ -534,6 +561,76 @@ export function createRequestHandler({ db, config, scheduler }) {
       if (method === 'POST' && pathname === '/api/scheduler/tick') {
         const processed = await scheduler.tick();
         return sendJson(res, 200, { ok: true, processedCount: processed.length, processed });
+      }
+
+      // --- n8n-Style AutoFlow Automation Pipeline ---
+      if (method === 'GET' && pathname === '/api/autoflow/state') {
+        const flowConfig = db.getAutoFlowConfig();
+        const moneyPrinter = await checkMoneyPrinterHealth(flowConfig.moneyPrinterUrl);
+        return sendJson(res, 200, {
+          config: flowConfig,
+          runs: db.listAutoFlowRuns(30),
+          moneyPrinter,
+        });
+      }
+
+      if ((method === 'PUT' || method === 'PATCH') && pathname === '/api/autoflow/config') {
+        const body = await readJsonBody(req);
+        const updated = db.saveAutoFlowConfig(body);
+        return sendJson(res, 200, { ok: true, config: updated });
+      }
+
+      if (method === 'POST' && pathname === '/api/autoflow/parse-appflowy') {
+        const body = await readJsonBody(req);
+        const items = parseAppFlowyInput(body.text || '');
+        return sendJson(res, 200, { ok: true, count: items.length, items });
+      }
+
+      if (method === 'POST' && pathname === '/api/autoflow/run') {
+        const body = await readJsonBody(req);
+        const items = Array.isArray(body.items) && body.items.length > 0
+          ? body.items
+          : [{
+              topic: body.topic || body.title || 'Silent Discipline aur Consistency',
+              title: body.title || '',
+              masterContent: body.masterContent || '',
+              contentType: body.contentType,
+              theme: body.theme,
+              mediaIds: body.mediaIds,
+              targetPlatforms: body.targetPlatforms,
+              generateVideo: body.generateVideo,
+              scheduleMode: body.scheduleMode || 'auto_slot',
+              scheduledAt: body.scheduledAt,
+              sourceType: body.sourceType || 'manual',
+            }];
+
+        const executed = [];
+        for (const item of items.slice(0, 20)) {
+          const resItem = await executeAutoFlowPipeline({
+            db,
+            config,
+            input: {
+              ...item,
+              generateVideo: item.generateVideo !== undefined ? item.generateVideo : body.generateVideo,
+              scheduleMode: item.scheduleMode || body.scheduleMode || 'auto_slot',
+              theme: item.theme || body.theme,
+              targetPlatforms: item.targetPlatforms || body.targetPlatforms,
+              sourceType: item.sourceType || body.sourceType || 'manual',
+            },
+          });
+          executed.push(resItem);
+        }
+        return sendJson(res, 201, {
+          ok: true,
+          count: executed.length,
+          runs: executed.map((e) => e.run),
+          posts: executed.map((e) => e.post),
+        });
+      }
+
+      if (method === 'POST' && pathname === '/api/autoflow/telegram-sync') {
+        const result = await pollTelegramInbox({ db, config });
+        return sendJson(res, 200, result);
       }
 
       const postMatch = pathname.match(/^\/api\/posts\/([a-zA-Z0-9_]+)$/);

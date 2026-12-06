@@ -1,6 +1,7 @@
-import { apiRequest } from './api.js';
+import { apiRequest, getApiBase, setApiBase } from './api.js';
 import { escapeHtml } from './platforms.js';
 import { cleanupHomeView, renderHomeView } from './views/home.js';
+import { renderAutoFlowView } from './views/autoflow.js';
 import { renderComposeView } from './views/compose.js';
 import { renderChannelsView } from './views/channels.js';
 import { renderMemoriesView } from './views/memories.js';
@@ -12,6 +13,7 @@ import { initVoiceFab, openVoiceAssistantModal } from './voice-ui.js';
 
 const TAB_META = {
   home: ['OmniPost Home', '15 Apps &middot; Separate Captions &amp; #Tags'],
+  autoflow: ['AutoFlow Pipeline', 'n8n-Style 1-Input Auto-Generate &amp; Auto-Schedule'],
   compose: ['Create & Share Studio', 'Har platform ka Caption, Hook, Description &amp; #Tags alag-alag'],
   channels: ['Your 15 Social Apps', 'Handles, engagement scores &amp; Auto-Post setup'],
   memories: ['Memory Vault & AI', '100% private on-phone memories for Voice AI'],
@@ -193,6 +195,7 @@ function switchTab(tab) {
   window.scrollTo?.(0, 0);
 
   if (tab === 'home') renderHomeView(ctx);
+  else if (tab === 'autoflow') renderAutoFlowView(ctx);
   else if (tab === 'compose') renderComposeView(ctx);
   else if (tab === 'channels') renderChannelsView(ctx);
   else if (tab === 'memories') renderMemoriesView(ctx);
@@ -212,6 +215,7 @@ async function boot() {
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
+  document.getElementById('topbar-flow-btn')?.addEventListener('click', () => switchTab('autoflow'));
   document.getElementById('topbar-engine-btn')?.addEventListener('click', () => switchTab('settings'));
   document.getElementById('topbar-lib-btn')?.addEventListener('click', () => switchTab('library'));
   document.getElementById('topbar-voice-btn')?.addEventListener('click', () => openVoiceAssistantModal(ctx));
@@ -246,10 +250,31 @@ async function boot() {
 }
 
 boot().catch((err) => {
+  const target = getApiBase() || window.location.origin;
   document.getElementById('view-root').innerHTML = `
     <div class="card">
-      <h2 class="card-title">Startup Error</h2>
-      <p class="error-text">${escapeHtml(err.message)}</p>
+      <h2 class="card-title">OmniPost Server Unreachable</h2>
+      <p class="error-text">${escapeHtml(err.message)} (${escapeHtml(target)})</p>
+      <p class="muted" style="font-size:0.82rem">
+        1. Termux mein server chalu karein: <code>cd ~/projects/omnipost && ./start-omnipost.sh start</code><br/>
+        2. Ya AntiGem Mini Apps mein <strong>OmniPost</strong> kholein.<br/>
+        3. Ya neeche apna local/cloud server URL enter karke retry karein:
+      </p>
+      <div class="col-stack">
+        <input type="url" id="boot-api-input" value="${escapeHtml(getApiBase() || 'http://127.0.0.1:7979')}" />
+        <div class="row-wrap">
+          <button type="button" class="btn btn-primary" id="boot-save-retry">Save URL &amp; Retry</button>
+          <button type="button" class="btn btn-sm" id="boot-reset-retry">Reset Default</button>
+        </div>
+      </div>
     </div>
   `;
+  document.getElementById('boot-save-retry').onclick = () => {
+    setApiBase(document.getElementById('boot-api-input').value);
+    window.location.reload();
+  };
+  document.getElementById('boot-reset-retry').onclick = () => {
+    setApiBase('');
+    window.location.reload();
+  };
 });
